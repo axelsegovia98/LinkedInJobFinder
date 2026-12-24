@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 2,
+  "candidate": {
+    "name": "Alex Rivera",
+    "role": "Fullstack TypeScript Engineer",
+    "location": "Madrid, Spain",
+    "englishLevel": "C1"
+  },
+  "delivery": {
+    "mode": "local",
+    "targetEmail": "you@example.com",
+    "ccEmail": "",
+    "saveLatestHtml": true
+  },
+  "report": {
+    "title": "🎯 Daily Fullstack Job Radar",
+    "roleLabel": "Fullstack TS",
+    "language": "en",
+    "locale": "en-US",
+    "introSummary": "Hi {{name}}! New Fullstack TypeScript opportunities detected on LinkedIn (remote EU/Global or hybrid in Madrid), filtered to exclude on-site roles and hourly gigs."
+  },
+  "search": {
+    "defaultLookbackHours": 36,
+    "jobQueries": [
+      {
+        "q": "\"Fullstack Engineer\" OR \"Full Stack Developer\" \"TypeScript\"",
+        "loc": "Spain",
+        "f_WT": "2,3",
+        "defaultCluster": "mid",
+        "allowPage2": true
+      },
+      {
+        "q": "\"Senior Fullstack\" OR \"Senior Full Stack\" \"React\" \"Node\"",
+        "loc": "Spain",
+        "f_WT": "2,3",
+        "defaultCluster": "senior",
+        "allowPage2": true
+      },
+      {
+        "q": "\"Staff Engineer\" OR \"Tech Lead\" \"TypeScript\" \"Node.js\"",
+        "loc": "Spain",
+        "f_WT": "2,3",
+        "defaultCluster": "staff",
+        "allowPage2": false
+      },
+      {
+        "q": "\"Fullstack Engineer\" \"TypeScript\" \"React\"",
+        "loc": "European Union",
+        "f_WT": "2",
+        "defaultCluster": "senior",
+        "allowPage2": false
+      },
+      {
+        "q": "\"Node.js\" \"PostgreSQL\" \"Full Stack\"",
+        "loc": "European Union",
+        "f_WT": "2",
+        "defaultCluster": "mid",
+        "allowPage2": false
+      }
+    ],
+    "postQueries": [
+      {
+        "id": "Q1_en_hiring",
+        "label": "EN Hiring Fullstack TS (Spain/EU/Remote)",
+        "query": "(\"Fullstack\" OR \"Full Stack\") AND \"TypeScript\" AND (\"hiring\" OR \"remote\")"
+      },
+      {
+        "id": "Q2_react_node",
+        "label": "React + Node.js Recruiters",
+        "query": "\"React\" AND \"Node.js\" AND (\"Madrid\" OR \"Spain\" OR \"remote\")"
+      }
+    ]
+  },
+  "filters": {
+    "role": {
+      "includeTitlePatterns": [
+        "\\bfull[\\s-]?stack\\b",
+        "\\bsoftware\\s+engineer\\b",
+        "\\bproduct\\s+engineer\\b",
+        "\\bweb\\s+engineer\\b",
+        "\\btypescript\\s+engineer\\b"
+      ],
+      "includeTitleContextPairs": [
+        {
+          "primary": "\\b(developer|engineer|programador)\\b",
+          "context": "\\b(typescript|node\\.?js|react|next\\.?js)\\b"
+        }
+      ],
+      "excludeTitlePatterns": [
+        "\\b(android|ios|swift|kotlin|flutter|unity|unreal|embedded|firmware)\\b",
+        "\\b(data\\s+scientist|data\\s+analyst|machine\\s+learning|devops|sre|site\\s+reliability|security\\s+engineer)\\b",
+        "\\b(recruiter|talent|hr\\b|sales|account\\s+executive|marketing|designer|product\\s+manager)\\b",
+        "\\b(wordpress|shopify\\s+theme|magento|salesforce\\s+admin|sap\\s+(?:abap|sd|fi|mm))\\b"
+      ],
+      "postRolePatterns": [
+        "\\b(full[\\s-]?stack|software\\s+engineer|product\\s+engineer|typescript\\s+engineer|react\\s+.*node)\\b"
+      ],
+      "postExcludePatterns": [
+        "\\b(wordpress|php\\s+legacy|cobol|mainframe|unpaid\\s+internship)\\b"
+      ],
+      "postMultidisciplineStripPatterns": [
+        "\\b(?:work|collaborate|partner)\\s+with\\s+(?:our\\s+)?(?:full[\\s-]?stack|product|frontend|backend)\\s+team\\b"
+      ],
+      "postTitleLinePatterns": [
+        "\\b(full[\\s-]?stack|software\\s+engineer|product\\s+engineer|typescript|react|node\\.?js)\\b"
+      ],
+      "postTitleFallbackRegex": "\\b((?:Staff|Principal|Senior|Sr\\.?|Mid|Lead)?\\s*(?:Full[\\s-]?Stack|Product|Software)\\s+(?:Engineer|Developer)(?:\\s*\\(?(?:TypeScript|React|Node)\\)?)?)\\b"
+    },
+    "seniority": {
+      "defaultCluster": "senior",
+      "excludeClusters": [],
+      "clusters": [
+        {
+          "id": "mid",
+          "label": "Mid-Level",
+          "shortLabel": "Mid",
+          "emoji": "🟢",
+          "accentColor": "#059669",
+          "headingColor": "#047857",
+          "badgeBg": "#dcfce7",
+          "badgeColor": "#166534",
+          "titlePatterns": [
+            "\\b(mid[\\s-]?level|mid|intermediate|associate|junior|jr\\.?|semi[\\s-]?senior)\\b"
+          ],
+          "seniorityFieldPatterns": [
+            "\\b(entry|associate|mid)\\b"
+          ],
+          "minYears": 0,
+          "maxYears": 3
+        },
+        {
+          "id": "senior",
+          "label": "Senior",
+          "shortLabel": "Sr",
+          "emoji": "🔵",
+          "accentColor": "#2563eb",
+          "headingColor": "#1e40af",
+          "badgeBg": "#dbeafe",
+          "badgeColor": "#1e40af",
+          "titlePatterns": [
+            "\\b(senior|sr\\.?)\\b"
+          ],
+          "seniorityFieldPatterns": [
+            "\\b(mid-senior|senior)\\b"
+          ],
+          "minYears": 4,
+          "maxYears": 7
+        },
+        {
+          "id": "staff",
+          "label": "Staff / Tech Lead",
+          "shortLabel": "Staff",
+          "emoji": "🟣",
+          "accentColor": "#7c3aed",
+          "headingColor": "#6d28d9",
+          "badgeBg": "#f3e8ff",
+          "badgeColor": "#6b21a8",
+          "titlePatterns": [
+            "\\b(staff|principal|tech\\s+lead|architect|engineering\\s+manager|head\\s+of)\\b"
+          ],
+          "seniorityFieldPatterns": [
+            "\\b(director|executive)\\b"
+          ],
+          "minYears": 8
+        }
+      ]
+    },
+    "modality": {
+      "allowed": ["remote", "hybrid", "unspecified"]
+    },
+    "location": {
+      "country": "Spain",
+      "countryFlag": "🇪🇸",
+      "countryPatterns": ["\\b(spain|espa[nñ]a)\\b"],
+      "localLabel": "🇪🇸 Madrid, Spain",
+      "localRegionPatterns": [
+        "\\b(madrid|community\\s+of\\s+madrid|comunidad\\s+de\\s+madrid|alcobendas|pozuelo|las\\s+rozas|getafe|chamber[ií]|salamanca|chamart[ií]n|retiro)\\b"
+      ],
+      "remoteAllowedRegions": [
+        {
+          "id": "global",
+          "label": "🌐 Remote Global",
+          "patterns": ["\\b(worldwide|from\\s+anywhere|global\\s+team|anywhere\\s+in\\s+the\\s+world)\\b"]
+        },
+        {
+          "id": "eu",
+          "label": "🇪🇺 Remote EU",
+          "patterns": ["\\b(eu|emea|europe|european\\s+union|cet\\s+timezone)\\b"]
+        }
+      ],
+      "localTeamIndicators": [
+        "\\b(contrato\\s+indefinido|team\\s+in\\s+spain|en\\s+espa[nñ]a|oficina\\s+en\\s+madrid)\\b"
+      ],
+      "excludedLocationTerms": [
+        "barcelona", "valencia", "seville", "sevilla", "bilbao", "m[aá]laga", "zaragoza",
+        "lisbon", "london", "paris", "berlin", "amsterdam", "dublin",
+        "united states", "canada", "mexico", "brazil", "india"
+      ],
+      "foreignRestrictionPatterns": [
+        "\\b(must\\s+(?:be\\s+located|reside|live)\\s+in\\s+(?:the\\s+)?(?:us|usa|united\\s+states|canada|uk|germany|france)|(?:us|usa|u\\.s\\.)\\s+(?:citizens?|residents?)\\s+only)\\b"
+      ],
+      "allowUnspecifiedModalityInCountry": true
+    },
+    "languages": {
+      "englishPolicy": "any",
+      "flagEnglishPosting": false,
+      "nativeLanguageLabel": "🇪🇸 Spanish (no English required)"
+    },
+    "employment": {
+      "excludeFreelance": true,
+      "allowFreelanceFullTime": true,
+      "excludedCompanies": [
+        "example-agency-blocklist"
+      ]
+    }
+  },
+  "matching": {
+    "defaultRequirements": [
+      "End-to-end web application development with TypeScript",
+      "API design, database modeling, and automated testing"
+    ],
+    "defaultStrengthMessage": "Strong general alignment with your fullstack TypeScript background.",
+    "defaultGapMessage": "Clean technical fit! Your stack covers the listed tools.",
+    "englishWarningGapMessage": "Role involves English communication — prepare a quick summary of your recent architecture decisions.",
+    "strengths": [
+      {
+        "label": "TypeScript (strict typing & shared types)",
+        "patterns": ["\\btypescript\\b", "\\bts\\b"],
+        "message": "Strong match with end-to-end TypeScript across frontend and backend."
+      },
+      {
+        "label": "React / Next.js frontend architecture",
+        "patterns": ["\\breact\\b", "\\bnext\\.?js\\b"],
+        "message": "Direct overlap with production React and Next.js applications."
+      },
+      {
+        "label": "Node.js backend & REST APIs",
+        "patterns": ["\\bnode\\.?js\\b", "\\bexpress\\b", "\\bnest\\.?js\\b"],
+        "message": "Solid fit building scalable Node.js APIs and service layers."
+      },
+      {
+        "label": "PostgreSQL & relational modeling",
+        "patterns": ["\\bpostgresql\\b", "\\bpostgres\\b", "\\bprisma\\b"],
+        "message": "Matches hands-on experience designing schemas and optimizing queries in PostgreSQL."
+      }
+    ],
+    "gaps": [
+      {
+        "label": "Kubernetes / container orchestration",
+        "patterns": ["\\bkubernetes\\b", "\\bk8s\\b"],
+        "unlessPatterns": ["\\bdocker\\s+compose\\s+only\\b"],
+        "message": "Mentions <strong>Kubernetes</strong>. Refreshing deployments, services, and Helm basics closes this gap."
+      },
+      {
+        "label": "Terraform / Infrastructure as Code",
+        "patterns": ["\\bterraform\\b", "\\biac\\b"],
+        "message": "Requests <strong>Terraform</strong>. Highlight any prior cloud provisioning or CI/CD automation work."
+      },
+      {
+        "label": "GraphQL APIs",
+        "patterns": ["\\bgraphql\\b", "\\bapollo\\b"],
+        "message": "Uses <strong>GraphQL</strong>. Review schema stitching and caching patterns before interviewing."
+      }
+    ],
+    "extraRequirements": [
+      {
+        "label": "Docker & containerized workflows",
+        "patterns": ["\\bdocker\\b"]
+      },
+      {
+        "label": "Automated Testing (Vitest / Jest / Playwright)",
+        "patterns": ["\\bvitest\\b", "\\bjest\\b", "\\bplaywright\\b"]
+      },
+      {
+        "label": "CI/CD Pipelines (GitHub Actions / GitLab CI)",
+        "patterns": ["\\bci/cd\\b", "\\bgithub\\s+actions\\b", "\\bgitlab\\s+ci\\b"]
+      }
+    ]
+  }
+}

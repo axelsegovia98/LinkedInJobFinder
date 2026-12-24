@@ -1,0 +1,24 @@
+# Perfil personal y configuración local (NUNCA subir al repo)
+skills/linkedin-search-job/config/profile.json
+**/config/profile.json
+**/config/*.local.json
+!skills/linkedin-search-job/config/profile.example.json
+
+# Estado persistente, reportes generados y datos temporales
+skills/linkedin-search-job/data/
+**/data/
+**/data/*.json
+**/data/*.html
+
+# Logs y temporales
+*.log
+*.tmp
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
+
+# Variables de entorno
+.env
+.env.*
+!.env.example
