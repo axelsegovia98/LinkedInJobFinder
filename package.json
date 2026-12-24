@@ -1,0 +1,16 @@
+{
+  "name": "linkedin-job-finder",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Zero-dependency portable LinkedIn job and recruiter post radar plugin for Antigravity.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node skills/linkedin-search-job/scripts/test-job-radar.js",
+    "validate": "node skills/linkedin-search-job/scripts/job-radar.js --validate-profile",
+    "validate:example": "node skills/linkedin-search-job/scripts/job-radar.js --validate-profile --config skills/linkedin-search-job/config/profile.example.json",
+    "dry-run": "node skills/linkedin-search-job/scripts/job-radar.js --dry-run"
+  }
+}

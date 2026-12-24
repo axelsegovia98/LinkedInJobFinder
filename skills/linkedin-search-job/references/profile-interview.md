@@ -82,8 +82,12 @@ Explícale en una línea que el motor genera automáticamente notas de *"Encaja 
 - Define también `defaultRequirements[]`, `defaultStrengthMessage`, `defaultGapMessage` y `englishWarningGapMessage`.
 
 ### Rama 7 — Entrega y cadencia
-- **Canal de entrega (`delivery.mode`):** `"gmail"` (requiere plugin oficial `gmail` conectado en Antigravity + `delivery.targetEmail` real; opcional `delivery.ccEmail`) o `"local"` (guarda `data/latest_report.html` y muestra resumen en consola).
-- **Copia local (`delivery.saveLatestHtml`):** `true`/`false`.
+Pregunta explícitamente cómo prefiere recibir el reporte diario:
+- **Canal de entrega (`delivery.mode`):**
+  - **`"chat"` *(Recomendado / por defecto)*:** ideal cuando cada usuario ejecuta el radar para sí mismo en Antigravity o su IDE (sin necesidad de enviarse un correo a sí mismo). Imprime el **reporte completo tipo mail en Markdown** directamente en el chat y además guarda copias en `data/latest_report.md` y `data/latest_report.html` (si `saveLatestHtml: true`). No requiere plugin de Gmail ni `targetEmail`.
+  - **`"gmail"` *(opcional)*:** envía el reporte HTML al correo configurado (`delivery.targetEmail` real y opcional `delivery.ccEmail`), útil si quieres recibirlo en tu bandeja o enviárselo a otra persona. Requiere el plugin oficial `gmail` conectado en Antigravity.
+  - **`"local"` *(opcional)*:** no envía correo ni imprime el cuerpo largo en stdout; solo guarda `data/latest_report.html` y `data/latest_report.md` en disco.
+- **Copia HTML local (`delivery.saveLatestHtml`):** `true`/`false`.
 - **Ventana de búsqueda (`search.defaultLookbackHours`):** por defecto `36` (cubre el día anterior con margen ante desfases horarios o fines de semana cortos).
 - **Idioma del reporte (`report`):** `title`, `roleLabel`, `language` (`"es"` o `"en"`), `locale` (ej. `"es-ES"`, `"es-MX"`, `"en-US"`), `introSummary`.
 - **Canal de Posts de LinkedIn:** pregunta si desea activarlo (opcional, *fail-open*). Si dice que sí, recuérdale que correrá `linkedin-login` una sola vez en su navegador integrado.

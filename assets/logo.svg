@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="LinkedIn Job Finder Logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#14b8a6"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)" stroke="#334155" stroke-width="2"/>
+  <circle cx="64" cy="64" r="42" fill="none" stroke="url(#ring)" stroke-width="3" opacity="0.35"/>
+  <circle cx="64" cy="64" r="28" fill="none" stroke="url(#ring)" stroke-width="3.5" opacity="0.65"/>
+  <circle cx="64" cy="64" r="14" fill="none" stroke="#38bdf8" stroke-width="4"/>
+  <path d="M64 64 L93 35" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="90" cy="38" r="5.5" fill="#2dd4bf"/>
+  <circle cx="64" cy="64" r="6" fill="#38bdf8"/>
+  <circle cx="44" cy="79" r="3.5" fill="#60a5fa" opacity="0.85"/>
+</svg>

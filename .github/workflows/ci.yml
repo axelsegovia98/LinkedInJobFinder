@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }} / Node ${{ matrix.node-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node-version: [18, 20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Run unit and hygiene tests
+        run: node skills/linkedin-search-job/scripts/test-job-radar.js
+
+      - name: Validate example profile schema
+        run: node skills/linkedin-search-job/scripts/job-radar.js --validate-profile --config skills/linkedin-search-job/config/profile.example.json
+
+      - name: Verify --help CLI flag
+        run: node skills/linkedin-search-job/scripts/job-radar.js --help
+
+      - name: Validate plugin.json manifest
+        run: node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('plugin.json','utf8')); const allowed=new Set(['name','displayName','version','homepage','repository','description','suggestedPrompts']); const bad=Object.keys(p).filter(k=>!allowed.has(k)); if(bad.length) throw new Error('Disallowed keys: '+bad.join(',')); if(!p.name||!p.version||!p.description) throw new Error('Missing required manifest fields'); console.log('plugin.json OK:', p.name, p.version);"

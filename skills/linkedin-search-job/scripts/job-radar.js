@@ -5,21 +5,24 @@
  * Self-contained (0 external npm dependencies; Node.js 18+ stdlib only).
  * 100% profile-driven via Schema v2 config (../config/profile.json).
  * Persists Schema v2 state in ../data/seen_jobs.json.
- * Delivers HTML report via official Antigravity `gmail` CLI when available,
- * or saves locally to ../data/latest_report.html and prints a summary.
+ * Delivers a rich mail-style Markdown report directly in chat (default),
+ * via official Antigravity `gmail` CLI when configured, or locally to disk.
  *
  * CLI usage:
- *   node scripts/job-radar.js                          # Scan Jobs + Gmail (or local HTML)
+ *   node scripts/job-radar.js                          # Scan Jobs + deliver per profile mode (default: chat)
  *   node scripts/job-radar.js --posts-file <path.json> # Include LinkedIn Posts (fail-open)
- *   node scripts/job-radar.js --print-post-queries     # Print compact LinkedIn Posts URLs
+ *   node scripts/job-radar.js --print-post-queries     # Print compact LinkedIn Posts URLs (--json optional)
  *   node scripts/job-radar.js --validate-profile       # Validate profile.json & environment (alias: --doctor)
+ *   node scripts/job-radar.js --chat                   # Force mail-style Markdown report in stdout/chat
  *   node scripts/job-radar.js --dry-run                # Simulate without sending email or updating state
  *   node scripts/job-radar.js --days <N>               # Explicit lookback window in days
- *   node scripts/job-radar.js --no-email               # Save local HTML & print summary
+ *   node scripts/job-radar.js --no-email               # Skip Gmail and save local reports
  *   node scripts/job-radar.js --output-html <path>     # Write HTML copy to explicit path
+ *   node scripts/job-radar.js --output-md <path>       # Write Markdown copy to explicit path
  *   node scripts/job-radar.js --config <path.json>     # Alternate profile config path
  *   node scripts/job-radar.js --state-file <path.json> # Alternate seen_jobs state path
  *   node scripts/job-radar.js --to <email> --cc <email>
+ *   node scripts/job-radar.js --help                   # Show CLI help (-h)
  */
 
 'use strict';
@@ -36,6 +39,7 @@ const DEFAULT_CONFIG_FILE = path.join(SKILL_DIR, 'config', 'profile.json');
 const DEFAULT_EXAMPLE_FILE = path.join(SKILL_DIR, 'config', 'profile.example.json');
 const DEFAULT_STATE_FILE = path.join(SKILL_DIR, 'data', 'seen_jobs.json');
 const DEFAULT_LATEST_HTML = path.join(SKILL_DIR, 'data', 'latest_report.html');
+const DEFAULT_LATEST_MD = path.join(SKILL_DIR, 'data', 'latest_report.md');
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const DEFAULT_LOOKBACK_HOURS = 36;
@@ -45,7 +49,7 @@ const SEEN_POST_DEDUP_TTL_MS = 14 * 86400 * 1000;
 
 const VALID_ENGLISH_POLICIES = ['any', 'reject_advanced', 'reject_intermediate_and_above', 'required_only'];
 const VALID_MODALITIES = ['remote', 'hybrid', 'onsite', 'unspecified'];
-const VALID_DELIVERY_MODES = ['gmail', 'local'];
+const VALID_DELIVERY_MODES = ['chat', 'gmail', 'local'];
 
 const DEFAULT_CLUSTER_STYLE = {
   emoji: '🔹',
@@ -137,6 +141,36 @@ function normalizeToken(value) {
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+function normalizeCompatibility(str) {
+  return String(str || '').normalize('NFKC');
+}
+
+function printHelpMessage() {
+  console.log([
+    'LinkedIn Job Finder — Portable Job & Recruiter Post Radar (Node.js 18+, 0 deps)',
+    '',
+    'Usage:',
+    '  node skills/linkedin-search-job/scripts/job-radar.js [flags]',
+    '',
+    'Flags:',
+    '  -h, --help                 Show this help message and exit (code 0)',
+    '  --validate-profile         Validate profile.json, regex, limits, Node & Gmail CLI',
+    '  --doctor                   Alias for --validate-profile',
+    '  --print-post-queries       Print compact LinkedIn Posts search URLs (--json optional)',
+    '  --posts-file <path>        Inject collected LinkedIn Posts JSON (fail-open)',
+    '  --chat                     Force mail-style Markdown report in chat/stdout',
+    '  --no-email                 Skip Gmail delivery and save local HTML/Markdown reports',
+    '  --dry-run                  Simulate full pipeline without sending or updating state',
+    '  --days <N>                 Override lookback window in days',
+    '  --output-html <path>       Write HTML report copy to a custom path',
+    '  --output-md <path>         Write Markdown report copy to a custom path',
+    '  --to <email>               Temporarily override delivery.targetEmail',
+    '  --cc <email>               Temporarily override delivery.ccEmail',
+    '  --config <path>            Use an alternate Schema v2 profile JSON',
+    '  --state-file <path>        Use an alternate seen_jobs state JSON'
+  ].join('\n'));
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -252,7 +286,7 @@ function validateProfileConfig(config) {
 
   // delivery
   const delivery = config.delivery || {};
-  const deliveryMode = String(delivery.mode || 'local').toLowerCase();
+  const deliveryMode = String(delivery.mode || 'chat').toLowerCase();
   if (!VALID_DELIVERY_MODES.includes(deliveryMode)) {
     errors.push(`delivery.mode must be one of ${VALID_DELIVERY_MODES.join(', ')} (got "${delivery.mode}").`);
   }
@@ -264,6 +298,11 @@ function validateProfileConfig(config) {
       errors.push(`delivery.targetEmail is not a valid email address: "${target}".`);
     } else if (isPlaceholderEmail(target)) {
       errors.push(`delivery.targetEmail looks like a placeholder ("${target}"). Set a real recipient email.`);
+    }
+  } else if (delivery.targetEmail && String(delivery.targetEmail).trim()) {
+    const target = String(delivery.targetEmail).trim();
+    if (!isPlaceholderEmail(target) && !sanitizeMailto(target)) {
+      errors.push(`delivery.targetEmail is not a valid email address: "${target}".`);
     }
   }
   if (delivery.ccEmail && !sanitizeMailto(delivery.ccEmail)) {
@@ -1061,9 +1100,9 @@ function analyzeLocationAndModality(location, descText, title, options = {}, con
     : VALID_MODALITIES;
   const allowUnspecifiedInCountry = locCfg.allowUnspecifiedModalityInCountry !== false;
 
-  const loc = String(location || '').toLowerCase();
-  const desc = String(descText || '').toLowerCase();
-  const tit = String(title || '').toLowerCase();
+  const loc = normalizeCompatibility(location || '').toLowerCase();
+  const desc = normalizeCompatibility(descText || '').toLowerCase();
+  const tit = normalizeCompatibility(title || '').toLowerCase();
   const combined = `${tit} ${loc} ${desc}`;
 
   const remoteOrOptionalHybridRegex = /\b((?:100%\s*)?remoto\s*(?:o|\/|\()\s*h[ií]brido\s+opcional|remote\s*(?:or|\/|\()\s*hybrid\s+optional)\b/i;
@@ -1124,6 +1163,31 @@ function analyzeLocationAndModality(location, descText, title, options = {}, con
     return { valid: false, rejectReason: reasonMap[modality] || 'Modality excluded', modality, modalityLabel, origin: countryOriginId, originLabel: countryLabel };
   }
 
+  // Explicit location header check for posts (e.g., "Location: Dubai, UAE", "Ubicación: CABA", "Nơi làm việc: HCM")
+  if (isPost) {
+    const rawDescNorm = normalizeCompatibility(descText || '');
+    const locHeaderRe = /(?:^|\n)\s*(?:[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\s•\-–—]*)(?:location|ubicaci[oó]n|work\s+location|lugar\s+de\s+trabajo|nơi\s+làm\s+việc)\s*[:\-–—]\s*([^\n]{2,90})/iu;
+    const locHeaderMatch = locHeaderRe.exec(rawDescNorm);
+    if (locHeaderMatch) {
+      const headerVal = locHeaderMatch[1].trim();
+      const headerMatchesAllowed =
+        matchesAny(countryPatterns, headerVal) ||
+        matchesAny(localRegionPatterns, headerVal) ||
+        remoteRegions.some(r => matchesAny(r.patterns, headerVal)) ||
+        /^(?:100%\s*)?(?:remote|remoto|anywhere|global|worldwide|work\s+from\s+home|wfh)(?:\s*[/(\-–—].*)?$/i.test(headerVal);
+      if (!headerMatchesAllowed) {
+        return {
+          valid: false,
+          rejectReason: isEn ? `Post location outside target region (${headerVal})` : `Ubicación del post fuera de la región permitida (${headerVal})`,
+          modality,
+          modalityLabel,
+          origin: 'other',
+          originLabel: isEn ? '📍 Other location' : '📍 Otra ubicación'
+        };
+      }
+    }
+  }
+
   if (modality === 'remote') {
     const matchesAllowedRemoteRegion = remoteRegions.some(r => matchesAny(r.patterns, desc));
     if (matchesAny(foreignRestrictionPatterns, desc) && !hasCountry && !matchesAllowedRemoteRegion) {
@@ -1140,6 +1204,30 @@ function analyzeLocationAndModality(location, descText, title, options = {}, con
     const isLocalTeam = matchesAny(localTeamPatterns, desc);
     const matchedRegions = remoteRegions.filter(r => matchesAny(r.patterns, desc));
     const globalRegion = matchedRegions.find(r => String(r.id).toLowerCase() === 'global');
+
+    if (isPost && !hasCountry && matchedRegions.length === 0) {
+      if (excludedAlt) {
+        const postExcludedRe = new RegExp(`(?:^|[^a-z0-9_])(?:${excludedAlt})(?:$|[^a-z0-9_])`, 'i');
+        if (postExcludedRe.test(desc)) {
+          return {
+            valid: false,
+            rejectReason: isEn ? 'Remote post scoped to excluded location' : 'Post remoto acotado a ubicación excluida',
+            modality,
+            modalityLabel,
+            origin: 'other',
+            originLabel: isEn ? '📍 Other location' : '📍 Otra ubicación'
+          };
+        }
+      }
+      return {
+        valid: true,
+        rejectReason: null,
+        modality,
+        modalityLabel,
+        origin: 'remote_unconfirmed',
+        originLabel: isEn ? '🌎 Remote (region TBD)' : '🌎 Remoto (región a confirmar)'
+      };
+    }
 
     let origin = countryOriginId;
     let originLabel = hasLocalRegion ? localLabel : countryLabel;
@@ -1226,9 +1314,32 @@ function analyzeLocationAndModality(location, descText, title, options = {}, con
 
   if (!hasCountry) {
     if (isPost) {
+      const matchedRegions = remoteRegions.filter(r => matchesAny(r.patterns, desc));
+      if (modality === 'unspecified' && matchedRegions.length > 0 && allowedModalities.includes('remote')) {
+        if (!matchesAny(foreignRestrictionPatterns, desc)) {
+          return {
+            valid: true,
+            rejectReason: null,
+            modality: 'remote',
+            modalityLabel: isEn ? '🏠 Remote' : '🏠 Remoto',
+            origin: matchedRegions[0].id,
+            originLabel: matchedRegions[0].label
+          };
+        }
+      }
+      if (modality === 'hybrid' || modality === 'onsite') {
+        return {
+          valid: false,
+          rejectReason: isEn ? 'Hybrid/on-site post outside target country' : 'Post híbrido/presencial fuera del país objetivo',
+          modality,
+          modalityLabel,
+          origin: 'other',
+          originLabel: isEn ? '📍 Other location' : '📍 Otra ubicación'
+        };
+      }
       if (excludedAlt) {
         const postOtherLocRegex = new RegExp(
-          `\\b(?:en|in|para|desde|located\\s+in|based\\s+in|ubicad[oa]\\s+en)\\s+(?:la\\s+ciudad\\s+de\\s+)?(?:${excludedAlt})\\b`,
+          `\\b(?:en|in|para|desde|located\\s+in|based\\s+in|ubicad[oa]\\s+en)\\s+(?:la\\s+ciudad\\s+de\\s+)?(?:${excludedAlt})\\b|#(?:${excludedAlt})\\b`,
           'i'
         );
         if (postOtherLocRegex.test(desc) && !hasLocalRegionInDesc) {
@@ -1241,6 +1352,16 @@ function analyzeLocationAndModality(location, descText, title, options = {}, con
             originLabel: isEn ? '📍 Other location' : '📍 Otra ubicación'
           };
         }
+      }
+      if (getReportLang(config) === 'es' && detectPostingLanguage(desc) === 'en') {
+        return {
+          valid: false,
+          rejectReason: 'unconfirmed_foreign_post',
+          modality,
+          modalityLabel,
+          origin: 'other',
+          originLabel: '📍 Sin confirmación regional'
+        };
       }
       return {
         valid: true,
@@ -1643,19 +1764,32 @@ function buildLocationOnlyRegex(config = {}) {
   return new RegExp(`^(?:${union})(?:[\\s,/–\\-]+(?:${union}))*$`, 'i');
 }
 
+function hasForeignScriptOrMandatoryLanguage(normText, config = {}) {
+  const s = String(normText || '');
+  if (!s) return false;
+  // Non-Latin scripts (Arabic, Cyrillic, Devanagari, CJK, Hangul, Thai)
+  const nonLatinMatches = s.match(/[\u0600-\u06FF\u0400-\u04FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF\u0E00-\u0E7F]/g) || [];
+  if (nonLatinMatches.length >= 6) return true;
+  // Vietnamese-specific diacritics
+  const viMatches = s.match(/[ăđơưệồữựịậếốớừảẳẵặẻẽẹỉỏổỗộủửữựỳỷỹỵ]/gi) || [];
+  if (viMatches.length >= 4) return true;
+
+  const profileLangContext = `${config?.filters?.languages?.nativeLanguageLabel || ''} ${config?.candidate?.role || ''}`.toLowerCase();
+  const explicitLangRe = /\b(?:mandatory|required|excluyente|obligatorio)\s*[:\-–—]?\s*(arabic|vietnamese|mandarin|chinese|japanese|korean|russian|hindi|turkish|dutch|polish|german|french)\b|\b(arabic|vietnamese|mandarin|japanese|korean|russian|hindi)\s+(?:language\s+)?(?:testing|speaker|fluency|fluent|native|required|mandatory)\b/gi;
+  let m;
+  while ((m = explicitLangRe.exec(s)) !== null) {
+    const lang = (m[1] || m[2] || '').toLowerCase();
+    if (lang && !profileLangContext.includes(lang)) return true;
+  }
+  return false;
+}
+
 function inferPostTitle(text, config = {}) {
-  const raw = String(text || '');
+  const raw = normalizeCompatibility(text || '');
   const roleCfg = config?.filters?.role || {};
   const isEn = getReportLang(config) === 'en';
   const fallbackLabel = config?.report?.roleLabel || config?.candidate?.role || (isEn ? 'Role' : 'Oportunidad');
   const defaultTitle = isEn ? `${fallbackLabel} Opportunity (LinkedIn Post)` : `Oportunidad ${fallbackLabel} (Post LinkedIn)`;
-
-  const headerMatch = raw.match(/(?:we'?re\s+hiring|hiring|b[uú]squeda|vacante|estamos\s+buscando|looking\s+for)\s*[|:\-–—]\s*([^|\n.]{4,85})/i);
-  if (headerMatch) {
-    const candidate = headerMatch[1].replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s•\-–—]+/u, '').trim();
-    const locOnlyRe = buildLocationOnlyRegex(config);
-    if (candidate && !locOnlyRe.test(candidate)) return candidate;
-  }
 
   const linePatterns = compilePatterns(
     Array.isArray(roleCfg.postTitleLinePatterns) && roleCfg.postTitleLinePatterns.length > 0
@@ -1663,10 +1797,37 @@ function inferPostTitle(text, config = {}) {
       : roleCfg.includeTitlePatterns,
     'i'
   );
+  const excludeTitlePats = compilePatterns(roleCfg.excludeTitlePatterns, 'i');
+  const genericHeaderRe = /\b(?:opportunities|oportunidades|open\s+(?:roles?|positions?)|multiple\s+(?:roles?|positions?)|vacantes|b[uú]squedas?\s+activas?|we'?re\s+hiring|join\s+our\s+team)\b/i;
+
+  const headerMatch = raw.match(/(?:we'?re\s+hiring|hiring|b[uú]squeda|vacante|estamos\s+buscando|looking\s+for)\s*[|:\-–—]\s*([^|\n.]{4,85})/i);
+  if (headerMatch) {
+    const candidate = headerMatch[1].replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\s•\-–—]+/u, '').trim();
+    const locOnlyRe = buildLocationOnlyRegex(config);
+    if (candidate && !locOnlyRe.test(candidate) && (!genericHeaderRe.test(candidate) || matchesAny(linePatterns, candidate))) {
+      return candidate;
+    }
+  }
+
+  // Multi-vacancy numbered/bulleted role lines (e.g., "3. QA Automation Engineer")
+  const allLines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (linePatterns.length > 0) {
-    for (const line of raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean).slice(0, 6)) {
-      if (matchesAny(linePatterns, line) && line.length <= 110) {
-        return line.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s•\-–—]+/u, '').trim() || defaultTitle;
+    for (const line of allLines) {
+      const m = line.match(/^(?:\d+[.)]\s*|[•\-–—🔹🔸✅👉🚀*]\s*)(.+)$/);
+      if (!m) continue;
+      const cleaned = m[1].replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\s•\-–—]+/u, '').trim();
+      if (cleaned.length < 4 || cleaned.length > 90 || cleaned.startsWith('#')) continue;
+      const wordCount = cleaned.split(/\s+/).length;
+      if (wordCount > 10 && cleaned.length > 70) continue;
+      if (matchesAny(linePatterns, cleaned) && !matchesAny(excludeTitlePats, cleaned)) {
+        return cleaned;
+      }
+    }
+
+    for (const line of allLines.slice(0, 8)) {
+      if (line.startsWith('#')) continue;
+      if (matchesAny(linePatterns, line) && !matchesAny(excludeTitlePats, line) && line.length <= 110) {
+        return line.replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\uFE0F\s•\-–—]+/u, '').trim() || defaultTitle;
       }
     }
   }
@@ -1682,7 +1843,7 @@ function inferPostTitle(text, config = {}) {
 
 function isRelevantPostRole(text, config = {}) {
   const roleCfg = config?.filters?.role || {};
-  let cleaned = String(text || '').toLowerCase();
+  let cleaned = normalizeCompatibility(text || '').toLowerCase();
 
   for (const pat of (roleCfg.postMultidisciplineStripPatterns || [])) {
     const re = compilePattern(pat, 'gi');
@@ -1708,8 +1869,10 @@ function classifyLinkedInPost(post, options = {}, config = {}) {
   const nowMs = options.nowMs || Date.now();
   const windowHours = Math.max(daysBack * 24, 24);
   const text = String(post?.text || '').trim();
+  const normText = normalizeCompatibility(text);
   const authorName = String(post?.authorName || 'Recruiter en LinkedIn').trim();
   const authorHeadline = String(post?.authorHeadline || '').trim();
+  const normHeadline = normalizeCompatibility(authorHeadline);
   const isRepost = Boolean(post?.isRepost);
   const effectiveActivityId = extractActivityDigits(isRepost && post?.originalActivityId ? post.originalActivityId : post?.activityId);
   const contacts = extractPostContacts(post);
@@ -1735,26 +1898,33 @@ function classifyLinkedInPost(post, options = {}, config = {}) {
   }
 
   // Reject 1st-person job seekers while preserving recruiter #opentowork hashtag
-  const candidateFirstPersonRegex = /\b(en\s+b[uú]squeda\s+activa\s+de\s+(?:empleo|trabajo|oportunidad|nuevo\s+desaf[ií]o)|busco\s+(?:trabajo|empleo|mi\s+primera\s+oportunidad|oportunidad\s+laboral|nuevo\s+rol)|estoy\s+buscando\s+(?:trabajo|empleo|oportunidad)|comparto\s+mi\s+cv|les\s+dejo\s+mi\s+cv|me\s+qued[eé]\s+sin\s+trabajo|si\s+saben\s+de\s+alguna\s+vacante|agradezco\s+que\s+compartan\s+mi\s+perfil|looking\s+for\s+a\s+new\s+(?:role|job|opportunity)|open\s+to\s+new\s+opportunities\s+as)\b/i;
-  if (candidateFirstPersonRegex.test(text)) return { status: 'DESCARTADA', reason: 'candidate_opentowork', score: 0, effectiveActivityId, contacts };
+  const explicitVacancySignal = /\b(vacante|enviar\s+(?:tu\s+)?cv|envi[aá]\s+(?:tu\s+)?cv|postulate|postularse|we\s+are\s+hiring|we'?re\s+hiring|estamos\s+contratando|estamos\s+buscando|buscamos|incorporamos|sumate\s+a\s+nuestro\s+equipo|apply\s+(?:now|here)|send\s+your\s+(?:cv|resume))\b/i.test(normText);
+  const candidateFirstPersonRegex = /\b((?:estoy\s+)?en\s+b[uú]squeda\s+(?:laboral\s+)?activa|estoy\s+en\s+b[uú]squeda\s+de\s+(?:nuevas?\s+)?oportunidades?|(?:actualmente\s+)?(?:estoy\s+)?busc(?:o|ando)\s+(?:trabajo|empleo|mi\s+primera\s+oportunidad|oportunidades?\s+laborales?|nuevas?\s+oportunidades?|nuevo\s+rol|oportunidades?\s+como)|(?:comparto|compartirte|compartirles|les\s+dejo|te\s+comparta)\s+mi\s+cv|cv\s+actualizado\s+disponible\s+para\s+compartir|me\s+qued[eé]\s+sin\s+trabajo|si\s+(?:saben|sab[eé]s|conocen|conoc[eé]s)\s+de\s+alguna\s+(?:vacante|oportunidad|b[uú]squeda)|agradezco\s+(?:mucho\s+)?(?:si\s+comparten|que\s+compartan\s+mi\s+perfil)|(?:i['’]?m|i\s+am)\s+(?:currently\s+)?(?:open\s+to\s+work|actively\s+looking|seeking\s+(?:a\s+)?new\s+(?:role|opportunity|opportunities)|looking\s+for\s+(?:a\s+)?(?:new\s+)?(?:role|job|opportunity|opportunities))|roles?\s+i['’]?m\s+open\s+to|open\s+to\s+new\s+opportunities\s+as|(?:happy\s+to\s+share|share)\s+my\s+(?:cv|resume)|if\s+your\s+(?:organi[sz]ation|company|team)\s+is\s+hiring|immediate\s+joiner|available\s+to\s+join\s+from|looking\s+for\s+my\s+next\s+(?:role|challenge|opportunity))\b/i;
+  const candidateHeadlineRegex = /\b(?:immediate\s+joiner|open\s+to\s+work|seeking\s+(?:new\s+)?(?:role|opportunities)|en\s+b[uú]squeda\s+activa)\b/i;
+  if (candidateFirstPersonRegex.test(normText) || (candidateHeadlineRegex.test(normHeadline) && !explicitVacancySignal)) {
+    return { status: 'DESCARTADA', reason: 'candidate_opentowork', score: 0, effectiveActivityId, contacts };
+  }
 
-  const explicitVacancySignal = /\b(vacante|enviar\s+(?:tu\s+)?cv|envi[aá]\s+(?:tu\s+)?cv|postulate|postularse|we\s+are\s+hiring|we'?re\s+hiring|estamos\s+contratando|estamos\s+buscando|buscamos|incorporamos|sumate\s+a\s+nuestro\s+equipo|apply\s+(?:now|here)|send\s+your\s+(?:cv|resume))\b/i.test(text);
   const promoNoiseRegex = /\b(webinar|masterclass|curso\s+gratis|bootcamp|taller\s+gratuito|egres[eé]\s+de|nuevo\s+certificado|sorteo|podcast|5\s+tips\s+para|roadmap|mi\s+opini[oó]n\s+sobre|c[oó]mo\s+pasar\s+una\s+entrevista)\b/i;
-  if (promoNoiseRegex.test(text) && !explicitVacancySignal) return { status: 'DESCARTADA', reason: 'promo_or_article', score: 0, effectiveActivityId, contacts };
+  if (promoNoiseRegex.test(normText) && !explicitVacancySignal) return { status: 'DESCARTADA', reason: 'promo_or_article', score: 0, effectiveActivityId, contacts };
 
-  if (!isRelevantPostRole(text, config)) return { status: 'DESCARTADA', reason: 'role_mismatch', score: 0, effectiveActivityId, contacts };
+  if (hasForeignScriptOrMandatoryLanguage(normText, config)) {
+    return { status: 'DESCARTADA', reason: 'foreign_script_or_language', score: 0, effectiveActivityId, contacts };
+  }
 
-  const inferredTitle = inferPostTitle(text, config);
-  if (isFreelanceOrGig(inferredTitle, authorHeadline, text, '', config).isFreelance) {
+  if (!isRelevantPostRole(normText, config)) return { status: 'DESCARTADA', reason: 'role_mismatch', score: 0, effectiveActivityId, contacts };
+
+  const inferredTitle = inferPostTitle(normText, config);
+  if (isFreelanceOrGig(inferredTitle, normHeadline, normText, '', config).isFreelance) {
     return { status: 'DESCARTADA', reason: 'freelance_or_excluded', score: 0, effectiveActivityId, contacts };
   }
-  const eng = analyzeEnglishRequirement(text, '', config);
+  const eng = analyzeEnglishRequirement(normText, '', config);
   if (eng.shouldReject) return { status: 'DESCARTADA', reason: 'language_policy', score: 0, effectiveActivityId, contacts };
 
-  const locMod = analyzeLocationAndModality('', text, '', { isPost: true }, config);
+  const locMod = analyzeLocationAndModality('', normText, '', { isPost: true }, config);
   if (!locMod.valid) return { status: 'DESCARTADA', reason: `location_modality:${locMod.rejectReason}`, score: 0, effectiveActivityId, contacts };
 
-  const cluster = classifyCluster(inferredTitle, getDefaultClusterId(config), text, '', config);
+  const cluster = classifyCluster(inferredTitle, getDefaultClusterId(config), normText, '', config);
   if (isExcludedCluster(cluster, config)) {
     return { status: 'DESCARTADA', reason: `excluded_cluster:${cluster}`, score: 0, effectiveActivityId, contacts };
   }
@@ -1766,24 +1936,27 @@ function classifyLinkedInPost(post, options = {}, config = {}) {
     /\bb[uú]squeda\s+activa\s+de\b/i, /#busquedait\b/i, /#hiring\b/i
   ];
   let employerHits = 0;
-  for (const pat of employerPatterns) if (pat.test(text)) employerHits++;
+  for (const pat of employerPatterns) if (pat.test(normText)) employerHits++;
   let score = Math.min(employerHits * 2, 4) + 2;
 
-  const hasCtaPhrase = /\b(enviar\s+(?:tu\s+)?cv|envi[aá]\s+(?:tu\s+)?cv|mandame\s+(?:tu\s+)?cv|postulate|postularse|apply|mensaje\s+privado|por\s+dm|link\s+en\s+comentarios|send\s+(?:me\s+)?your\s+(?:cv|resume))\b/i.test(text);
+  const hasCtaPhrase = /\b(enviar\s+(?:tu\s+)?cv|envi[aá]\s+(?:tu\s+)?cv|mandame\s+(?:tu\s+)?cv|postulate|postularse|apply|mensaje\s+privado|por\s+dm|link\s+en\s+comentarios|send\s+(?:me\s+)?your\s+(?:cv|resume))\b/i.test(normText);
   const hasCta = contacts.emails.length > 0 || contacts.atsUrls.length > 0 || hasCtaPhrase;
   if (hasCta) score += 2;
-  if (/\b(recruiter|talent|rrhh|hr|people|selector|hiring\s+manager|engineering\s+manager|tech\s+lead|lead|manager|cto)\b/i.test(authorHeadline)) score += 1;
+  if (/\b(recruiter|talent|rrhh|hr|people|selector|hiring\s+manager|engineering\s+manager|tech\s+lead|lead|manager|cto)\b/i.test(normHeadline)) score += 1;
 
   const decision = (score >= 5 && (employerHits > 0 || hasCta)) ? 'CONFIRMADA' : (score >= 3 ? 'A_VALIDAR' : 'DESCARTADA');
-  const keyReqs = extractKeyRequirements(text, config);
-  const { strengths, gaps } = analyzeMatchAndGaps(text, inferredTitle, eng.level, config);
+  const keyReqs = extractKeyRequirements(normText, config);
+  const { strengths, gaps } = analyzeMatchAndGaps(normText, inferredTitle, eng.level, config);
   const safePostUrl = sanitizeHttpUrl(post?.postUrl) || (effectiveActivityId ? `https://www.linkedin.com/feed/update/urn:li:activity:${effectiveActivityId}/` : '');
+  const textHash = buildTextHash(normText);
+  const persistenceKey = effectiveActivityId || (textHash ? `hash:${textHash}` : '');
 
   return {
     status: decision,
     reason: decision === 'DESCARTADA' ? 'insufficient_score' : null,
     score,
     effectiveActivityId,
+    persistenceKey,
     postedAtIso: postedAtMs ? new Date(postedAtMs).toISOString() : null,
     ageHours,
     postUrl: safePostUrl,
@@ -1807,7 +1980,7 @@ function classifyLinkedInPost(post, options = {}, config = {}) {
     keyReqs,
     strengths,
     gaps,
-    textHash: buildTextHash(text),
+    textHash,
     matchedQuery: String(post?.matchedQuery || '')
   };
 }
@@ -1838,8 +2011,9 @@ function processLinkedInPostsFile(postsFilePath, { seenStore, todayJobsById = ne
   const seenEmailCluster = new Set();
   const seenAtsUrls = new Set();
 
-  for (const p of Object.values(storePosts)) {
+  for (const [storeKey, p] of Object.entries(storePosts)) {
     if (!p) continue;
+    if (storeKey.startsWith('hash:')) seenTextHashes.add(storeKey.slice(5));
     const ts = Date.parse(p.sentAt || '');
     const within14d = Number.isNaN(ts) || (nowMs - ts) <= SEEN_POST_DEDUP_TTL_MS;
     if (p.textHash) seenTextHashes.add(p.textHash);
@@ -1915,6 +2089,7 @@ function processLinkedInPostsFile(postsFilePath, { seenStore, todayJobsById = ne
     }
 
     if (evaluated.effectiveActivityId) seenActivityIds.add(evaluated.effectiveActivityId);
+    if (evaluated.persistenceKey) seenActivityIds.add(evaluated.persistenceKey);
     if (evaluated.textHash) seenTextHashes.add(evaluated.textHash);
     normAts.forEach(u => seenAtsUrls.add(u));
     evaluated.emails.forEach(em => seenEmailCluster.add(`${em}::${evaluated.cluster}`));
@@ -2171,15 +2346,184 @@ function buildNoJobsHtml(todayFormatted, telemetry = null, config = {}) {
 }
 
 function saveHtmlFile(filePath, html) {
+  return saveTextFile(filePath, html);
+}
+
+function saveTextFile(filePath, content) {
   try {
     const dir = path.dirname(filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(filePath, html, 'utf8');
+    fs.writeFileSync(filePath, content, 'utf8');
     return true;
   } catch (err) {
-    console.warn(`[Warning] Could not save local HTML to ${filePath}: ${err.message}`);
+    console.warn(`[Warning] Could not save local file to ${filePath}: ${err.message}`);
     return false;
   }
+}
+
+function htmlFragmentToMarkdown(htmlStr) {
+  return String(htmlStr || '')
+    .replace(/<br\s*\/?>\s*•\s*/gi, '\n  - ')
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\s*(?:strong|b)\b[^>]*>([\s\S]*?)<\/\s*(?:strong|b)\s*>/gi, '**$1**')
+    .replace(/<\s*(?:em|i)\b[^>]*>([\s\S]*?)<\/\s*(?:em|i)\s*>/gi, '*$1*')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&rarr;/g, '→')
+    .trim();
+}
+
+function formatTelemetryMarkdown(telemetry, isEn = false) {
+  if (!telemetry) return '';
+  const parts = [
+    `Queries: ${telemetry.queriesSucceeded}/${telemetry.queriesTotal}`,
+    `Cards: ${telemetry.cardsScanned}`,
+    `${isEn ? 'Filtered' : 'Descartadas'}: ${telemetry.totalDiscarded}`
+  ];
+  if (telemetry.postsStatus && telemetry.postsStatus !== 'disabled') {
+    const note = telemetry.postsStatus === 'paused_for_login'
+      ? (isEn ? ' (run linkedin-login to refresh session)' : ' (ejecutá linkedin-login para renovar sesión)')
+      : '';
+    parts.push(`Posts: ${telemetry.postsStatus} [${telemetry.postsConfirmed} ${isEn ? 'new' : 'nuevos'}, ${telemetry.postsEnriched} ${isEn ? 'enriched' : 'enriquecidos'}]${note}`);
+  }
+  return `_${isEn ? 'Telemetry' : 'Telemetría'}: ${parts.join(' • ')}_`;
+}
+
+function buildNewsletterMarkdown(clustersMap, totalNew, todayFormatted, confirmedPosts = [], telemetry = null, config = {}) {
+  const isEn = getReportLang(config) === 'en';
+  const reportTitle = config?.report?.title || (isEn ? '🎯 Daily LinkedIn Job Radar' : '🎯 Radar Diario de Empleo');
+  const candidateName = String(config?.candidate?.name || '').split(/\s+/)[0] || (isEn ? 'there' : 'hola');
+  const rawIntro = config?.report?.introSummary || (isEn
+    ? `Hi ${candidateName}! New opportunities detected on LinkedIn matching your profile filters.`
+    : `¡Hola ${candidateName}! Nuevas oportunidades detectadas en LinkedIn según los filtros de tu perfil.`);
+  const introText = rawIntro.replace(/\{\{\s*name\s*\}\}/gi, candidateName);
+
+  const visibleClusters = getClustersConfig(config).filter(c => !isExcludedCluster(c.id, config));
+  const totalItems = totalNew + confirmedPosts.length;
+  const counterParts = visibleClusters.map(cl => {
+    const items = Array.isArray(clustersMap[cl.id]) ? clustersMap[cl.id] : [];
+    const emoji = cl.emoji || DEFAULT_CLUSTER_STYLE.emoji;
+    const shortLabel = cl.shortLabel || cl.label || cl.id;
+    return `${emoji} **${shortLabel}:** ${items.length}`;
+  });
+  if (confirmedPosts.length > 0) counterParts.push(`📣 **Posts:** ${confirmedPosts.length}`);
+
+  const lines = [
+    `# ${reportTitle}`,
+    `**${todayFormatted}**`,
+    '',
+    `**${isEn ? 'New:' : 'Novedades:'}** \`${totalItems} ${isEn ? 'opportunities' : 'oportunidades'}\` &nbsp;|&nbsp; ${counterParts.join(' &nbsp;|&nbsp; ')}`,
+    '',
+    `> ${introText}`,
+    ''
+  ];
+
+  visibleClusters.forEach((cl, idx) => {
+    const items = Array.isArray(clustersMap[cl.id]) ? clustersMap[cl.id] : [];
+    const emoji = cl.emoji || DEFAULT_CLUSTER_STYLE.emoji;
+    lines.push(`---`);
+    lines.push(`## ${emoji} ${idx + 1}. ${cl.label || cl.id} (${items.length})`);
+    lines.push('');
+    if (items.length === 0) {
+      lines.push(isEn ? '_No new openings in this category today._' : '_No se registraron nuevas vacantes en esta categoría hoy._');
+      lines.push('');
+      return;
+    }
+    for (const job of items) {
+      const badges = [job.originLabel, job.modalityLabel, job.englishLabel, job.employmentType ? `💼 ${job.employmentType}` : '']
+        .filter(Boolean)
+        .map(b => `\`${b}\``)
+        .join(' ');
+      lines.push(`### ${job.title}`);
+      lines.push(`🏢 **${job.company}** • 📍 ${job.location}`);
+      if (badges) lines.push(badges);
+      if (job.recruiterPost) {
+        const rp = job.recruiterPost;
+        const safePostUrl = sanitizeHttpUrl(rp.postUrl);
+        const firstEmail = Array.isArray(rp.emails) ? sanitizeMailto(rp.emails[0]) : '';
+        const extra = [
+          safePostUrl ? `[${isEn ? 'View post' : 'Ver post'}](${safePostUrl})` : '',
+          firstEmail ? `[${firstEmail}](mailto:${firstEmail})` : ''
+        ].filter(Boolean).join(' • ');
+        lines.push(`> 📣 **${isEn ? 'Actively posted by:' : 'Publicado activamente por:'}** ${rp.authorName}${rp.authorHeadline ? ` (${rp.authorHeadline})` : ''}${extra ? ` • ${extra}` : ''}`);
+      }
+      if (Array.isArray(job.keyReqs) && job.keyReqs.length > 0) {
+        lines.push(`- **${isEn ? 'Key Requirements:' : 'Requisitos Clave:'}** ${job.keyReqs.join(' • ')}`);
+      }
+      lines.push(`- 🎯 **${isEn ? 'Strengths:' : 'Fortalezas:'}** ${htmlFragmentToMarkdown(job.strengths)}`);
+      lines.push(`- ⚠️ **${isEn ? 'Gap to watch:' : 'Punto a mejorar:'}** ${htmlFragmentToMarkdown(job.gaps)}`);
+      const safeJobUrl = sanitizeHttpUrl(job.url);
+      if (safeJobUrl) lines.push(`- [${isEn ? 'View job on LinkedIn →' : 'Ver vacante en LinkedIn →'}](${safeJobUrl})`);
+      lines.push('');
+    }
+  });
+
+  if (confirmedPosts.length > 0) {
+    const postsSectionNum = visibleClusters.length + 1;
+    lines.push('---');
+    lines.push(`## 📣 ${postsSectionNum}. ${isEn ? 'Recruiter Posts — Hidden Market (LinkedIn Feed)' : 'Posts de Recruiters — Mercado Oculto (LinkedIn Feed)'} (${confirmedPosts.length})`);
+    lines.push('');
+    for (const post of confirmedPosts) {
+      const clMeta = getClusterMeta(post.cluster, config);
+      const badges = [
+        isEn ? '🟢 Confirmed Post' : '🟢 Post Confirmado',
+        `${clMeta.emoji} ${clMeta.shortLabel}`,
+        post.originLabel,
+        post.modalityLabel,
+        post.englishLabel
+      ].filter(Boolean).map(b => `\`${b}\``).join(' ');
+      lines.push(`### ${post.title}`);
+      lines.push(`👤 **${post.authorName}**${post.authorHeadline ? ` — ${post.authorHeadline}` : ''}`);
+      if (badges) lines.push(badges);
+      if (post.excerpt) {
+        lines.push('');
+        lines.push(`> ${String(post.excerpt).replace(/\r?\n/g, '\n> ')}`);
+        lines.push('');
+      }
+      lines.push(`- 🎯 **Match:** ${htmlFragmentToMarkdown(post.strengths)}`);
+      lines.push(`- ⚠️ **${isEn ? 'Watch out:' : 'Atención:'}** ${htmlFragmentToMarkdown(post.gaps)}`);
+      const actions = [];
+      const firstEmail = Array.isArray(post.emails) ? sanitizeMailto(post.emails[0]) : '';
+      const firstAtsUrl = Array.isArray(post.atsUrls) ? sanitizeHttpUrl(post.atsUrls[0]) : '';
+      const safePostUrl = sanitizeHttpUrl(post.postUrl);
+      if (firstEmail) actions.push(`[${isEn ? 'Email CV' : 'Enviar CV'} (${firstEmail})](mailto:${firstEmail})`);
+      if (firstAtsUrl) actions.push(`[${isEn ? 'Apply' : 'Postularme'}](${firstAtsUrl})`);
+      if (safePostUrl) actions.push(`[${isEn ? 'View post →' : 'Ver publicación →'}](${safePostUrl})`);
+      if (actions.length > 0) lines.push(`- ${actions.join(' &nbsp;|&nbsp; ')}`);
+      lines.push('');
+    }
+  }
+
+  lines.push('---');
+  lines.push(isEn
+    ? 'Report generated by **linkedin-search-job**. Recorded jobs and posts will not repeat.'
+    : 'Reporte generado por la skill **linkedin-search-job**. Las ofertas y posts registrados no se repetirán.');
+  const telemetryLine = formatTelemetryMarkdown(telemetry, isEn);
+  if (telemetryLine) lines.push(telemetryLine);
+  return lines.join('\n');
+}
+
+function buildNoJobsMarkdown(todayFormatted, telemetry = null, config = {}) {
+  const isEn = getReportLang(config) === 'en';
+  const titleText = (config?.report?.title || (isEn ? 'Daily LinkedIn Job Radar' : 'Radar Diario de Empleo')).replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/u, '').trim();
+  const lines = [
+    `# ☕ ${titleText}`,
+    `**${todayFormatted}**`,
+    '',
+    `### ${isEn ? 'No new opportunities today' : 'Sin novedades hoy'}`,
+    isEn
+      ? 'No new jobs or recruiter posts matched your filters without having been sent previously.'
+      : 'No se detectaron nuevas vacantes ni posts que cumplan tus criterios y no se hayan enviado previamente.',
+    '',
+    '---',
+    formatTelemetryMarkdown(telemetry, isEn)
+  ].filter((l, idx, arr) => !(l === '' && arr[idx - 1] === ''));
+  return lines.join('\n');
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2187,6 +2531,11 @@ function saveHtmlFile(filePath, html) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 async function runJobRadar(options = {}) {
+  if (options.help || process.argv.includes('--help') || process.argv.includes('-h')) {
+    printHelpMessage();
+    return { help: true };
+  }
+
   const configPath = getArgValue('--config') || options.configPath || DEFAULT_CONFIG_FILE;
 
   // Handle --validate-profile / --doctor BEFORE loading config strictly
@@ -2212,11 +2561,17 @@ async function runJobRadar(options = {}) {
 
   const stateFilePath = getArgValue('--state-file') || options.stateFile || DEFAULT_STATE_FILE;
   const outputHtmlArg = getArgValue('--output-html') || options.outputHtml || '';
+  const outputMdArg = getArgValue('--output-md') || options.outputMd || '';
+  const forceChat = Boolean(options.chat || process.argv.includes('--chat'));
   const isDryRun = Boolean(options.dryRun || process.argv.includes('--dry-run'));
   const noEmail = Boolean(options.noEmail || process.argv.includes('--no-email'));
   const postsFilePath = getArgValue('--posts-file') || options.postsFile || '';
   const targetEmail = getArgValue('--to') || options.to || config.delivery?.targetEmail || '';
   const ccEmail = getArgValue('--cc') || options.cc || config.delivery?.ccEmail || '';
+  const configuredDeliveryMode = String(config.delivery?.mode || 'chat').toLowerCase();
+  const effectiveDeliveryMode = forceChat
+    ? 'chat'
+    : (noEmail ? (configuredDeliveryMode === 'chat' ? 'chat' : 'local') : configuredDeliveryMode);
   const hasDaysFlag = process.argv.includes('--days') || typeof options.days === 'number';
   const rawDays = hasDaysFlag ? parseInt(getArgValue('--days') || String(options.days), 10) : NaN;
   const daysBack = !Number.isNaN(rawDays) && rawDays > 0 ? rawDays : 1;
@@ -2248,7 +2603,12 @@ async function runJobRadar(options = {}) {
   console.log('══════════════════════════════════════════════════════════════════');
   console.log(`🚀 ${String(config.report?.title || `Job Radar — ${roleLabel}`).replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/u, '').toUpperCase()} — ${candidateName.toUpperCase()}`);
   console.log(`📅 ${isEn ? 'Date' : 'Fecha'}: ${new Date().toLocaleDateString(locale)} | ${isEn ? 'Window' : 'Ventana'}: ${lookbackHours}h`);
-  console.log(`📬 ${isEn ? 'Delivery' : 'Entrega'}: ${noEmail || !targetEmail ? 'HTML local / stdout' : `${targetEmail}${ccEmail ? ` (CC: ${ccEmail})` : ''}`} ${isDryRun ? '(DRY RUN)' : ''}`);
+  const deliveryDisplay = effectiveDeliveryMode === 'chat'
+    ? (isEn ? 'Chat (mail-style Markdown)' : 'Chat (formato tipo mail)')
+    : (effectiveDeliveryMode === 'local' || !targetEmail
+      ? 'HTML/Markdown local'
+      : `${targetEmail}${ccEmail ? ` (CC: ${ccEmail})` : ''}`);
+  console.log(`📬 ${isEn ? 'Delivery' : 'Entrega'}: ${deliveryDisplay} ${isDryRun ? '(DRY RUN)' : ''}`);
   if (postsFilePath) console.log(`📣 ${isEn ? 'Posts channel' : 'Canal Posts'}: ${postsFilePath}`);
   console.log('══════════════════════════════════════════════════════════════════\n');
 
@@ -2435,33 +2795,34 @@ async function runJobRadar(options = {}) {
 
   let subject = '';
   let htmlBody = '';
+  let mdBody = '';
   if (totalNew > 0 || confirmedPosts.length > 0) {
     const postsSuffix = confirmedPosts.length > 0 ? ` / Posts ${confirmedPosts.length}` : '';
     const countsShort = visibleClusters.map(c => `${c.shortLabel || c.id} ${(newJobsByCluster[c.id] || []).length}`).join(' / ');
     subject = `🎯 Radar ${roleLabel} ${firstName} | ${dateShort}: ${totalNew + confirmedPosts.length} ${isEn ? 'new' : 'novedades'} (${countsShort}${postsSuffix})`;
     htmlBody = buildNewsletterHtml(newJobsByCluster, totalNew, todayFormatted, confirmedPosts, telemetry, config);
+    mdBody = buildNewsletterMarkdown(newJobsByCluster, totalNew, todayFormatted, confirmedPosts, telemetry, config);
   } else {
     subject = `☕ Radar ${roleLabel} ${firstName} | ${dateShort}: ${isEn ? 'No new openings today' : 'Sin vacantes nuevas hoy'}`;
     htmlBody = buildNoJobsHtml(todayFormatted, telemetry, config);
+    mdBody = buildNoJobsMarkdown(todayFormatted, telemetry, config);
   }
 
   if (outputHtmlArg) saveHtmlFile(outputHtmlArg, htmlBody);
+  if (outputMdArg) saveTextFile(outputMdArg, mdBody);
 
   if (isDryRun) {
     console.log('\n------------------------------------------------------------------');
-    console.log(`🔍 [DRY RUN] Subject: ${subject}`);
-    console.log(`🔍 HTML generated: ${htmlBody.length} bytes (no email sent, state untouched).`);
+    console.log(`🔍 [DRY RUN] Mode: ${effectiveDeliveryMode} | Subject: ${subject}`);
+    console.log(`🔍 HTML generated: ${htmlBody.length} bytes | Markdown: ${mdBody.length} bytes (no email sent, state untouched).`);
     console.log('------------------------------------------------------------------');
-    return { totalNew, newJobsByCluster, confirmedPosts, metrics, postsResult, telemetry, dryRun: true };
+    if (effectiveDeliveryMode === 'chat') {
+      console.log('\n<!-- RADAR_REPORT_START -->');
+      console.log(mdBody);
+      console.log('<!-- RADAR_REPORT_END -->');
+    }
+    return { totalNew, newJobsByCluster, confirmedPosts, metrics, postsResult, telemetry, mdBody, effectiveDeliveryMode, dryRun: true };
   }
-
-  const emailIsPlaceholder = targetEmail ? isPlaceholderEmail(targetEmail) : true;
-  const shouldUseGmail =
-    !noEmail &&
-    String(config.delivery?.mode || 'local').toLowerCase() === 'gmail' &&
-    Boolean(targetEmail) &&
-    !emailIsPlaceholder &&
-    isGmailCliAvailable();
 
   const persistHistory = () => {
     const sentIso = new Date().toISOString();
@@ -2469,9 +2830,10 @@ async function runJobRadar(options = {}) {
       seenStore.jobs[j.id] = { id: j.id, title: j.title, company: j.company, cluster: j.cluster, signature: j.signature, sentAt: sentIso };
     });
     confirmedPosts.forEach(p => {
-      if (!p.effectiveActivityId) return;
-      seenStore.posts[p.effectiveActivityId] = {
-        postId: p.effectiveActivityId, authorName: p.authorName, title: p.title, cluster: p.cluster,
+      const key = p.persistenceKey || p.effectiveActivityId || (p.textHash ? `hash:${p.textHash}` : '');
+      if (!key) return;
+      seenStore.posts[key] = {
+        postId: p.effectiveActivityId || key, authorName: p.authorName, title: p.title, cluster: p.cluster,
         contactEmails: p.emails, atsUrls: p.atsUrls, linkedJobIds: p.linkedJobIds, textHash: p.textHash, sentAt: sentIso
       };
     });
@@ -2479,10 +2841,33 @@ async function runJobRadar(options = {}) {
     console.log(`💾 State updated: ${Object.keys(seenStore.jobs).length} jobs | ${Object.keys(seenStore.posts).length} posts | ${Object.keys(seenStore.rejectedCache).length} cached.`);
   };
 
+  if (effectiveDeliveryMode === 'chat') {
+    const mdDest = outputMdArg || DEFAULT_LATEST_MD;
+    const htmlDest = outputHtmlArg || DEFAULT_LATEST_HTML;
+    saveTextFile(mdDest, mdBody);
+    if (config.delivery?.saveLatestHtml !== false) saveHtmlFile(htmlDest, htmlBody);
+    console.log('\n<!-- RADAR_REPORT_START -->');
+    console.log(mdBody);
+    console.log('<!-- RADAR_REPORT_END -->\n');
+    console.log(`📄 Chat report saved: ${mdDest}`);
+    if (config.delivery?.saveLatestHtml !== false) console.log(`📄 HTML copy saved:   ${htmlDest}`);
+    persistHistory();
+    return { totalNew, newJobsByCluster, confirmedPosts, metrics, postsResult, telemetry, mdBody, markdownPath: mdDest, htmlPath: htmlDest, chatMode: true, dryRun: false };
+  }
+
+  const emailIsPlaceholder = targetEmail ? isPlaceholderEmail(targetEmail) : true;
+  const shouldUseGmail =
+    effectiveDeliveryMode === 'gmail' &&
+    Boolean(targetEmail) &&
+    !emailIsPlaceholder &&
+    isGmailCliAvailable();
+
   if (!shouldUseGmail) {
     const htmlDest = outputHtmlArg || DEFAULT_LATEST_HTML;
+    const mdDest = outputMdArg || DEFAULT_LATEST_MD;
     saveHtmlFile(htmlDest, htmlBody);
-    if (!noEmail && String(config.delivery?.mode || '').toLowerCase() === 'gmail') {
+    saveTextFile(mdDest, mdBody);
+    if (effectiveDeliveryMode === 'gmail') {
       if (targetEmail && emailIsPlaceholder) {
         console.warn(`\n⚠️ Refusing to send real email to placeholder address "${targetEmail}". Saved report locally instead.`);
       } else if (!isGmailCliAvailable()) {
@@ -2490,13 +2875,17 @@ async function runJobRadar(options = {}) {
         console.log('   (Connect the official `gmail` plugin in Antigravity to enable email delivery.)');
       }
     }
-    console.log(`📄 Local report saved: ${htmlDest}`);
+    console.log(`📄 Local HTML saved:     ${htmlDest}`);
+    console.log(`📄 Local Markdown saved: ${mdDest}`);
     console.log(`   Subject: ${subject}`);
     persistHistory();
-    return { totalNew, newJobsByCluster, confirmedPosts, metrics, postsResult, htmlPath: htmlDest, dryRun: false, localOnly: true };
+    return { totalNew, newJobsByCluster, confirmedPosts, metrics, postsResult, htmlPath: htmlDest, markdownPath: mdDest, dryRun: false, localOnly: true };
   }
 
-  if (config.delivery?.saveLatestHtml !== false) saveHtmlFile(outputHtmlArg || DEFAULT_LATEST_HTML, htmlBody);
+  if (config.delivery?.saveLatestHtml !== false) {
+    saveHtmlFile(outputHtmlArg || DEFAULT_LATEST_HTML, htmlBody);
+    saveTextFile(outputMdArg || DEFAULT_LATEST_MD, mdBody);
+  }
 
   console.log(`\n📧 Sending email to ${targetEmail}${ccEmail ? ` (CC: ${ccEmail})` : ''} via official Gmail CLI...`);
   try {
@@ -2533,13 +2922,18 @@ module.exports = {
   DEFAULT_CONFIG_FILE,
   DEFAULT_STATE_FILE,
   DEFAULT_LATEST_HTML,
+  DEFAULT_LATEST_MD,
   VALID_ENGLISH_POLICIES,
   VALID_MODALITIES,
+  VALID_DELIVERY_MODES,
   loadProfileConfig,
   validateProfileConfig,
   isPlaceholderEmail,
   compilePattern,
   compilePatterns,
+  normalizeCompatibility,
+  hasForeignScriptOrMandatoryLanguage,
+  printHelpMessage,
   parseIdResponse,
   isGmailCliAvailable,
   runJobRadar,
@@ -2576,5 +2970,8 @@ module.exports = {
   buildJobCardHtml,
   buildPostCardHtml,
   buildNewsletterHtml,
-  buildNoJobsHtml
+  buildNoJobsHtml,
+  htmlFragmentToMarkdown,
+  buildNewsletterMarkdown,
+  buildNoJobsMarkdown
 };

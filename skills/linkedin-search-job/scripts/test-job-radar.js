@@ -640,6 +640,222 @@ test('Domain 2 (Non-QA profile.example.json): dynamic HTML has ZERO domain-1 lea
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
+// 3B. CHAT DELIVERY, --HELP & POST FILTER REGRESSION TESTS
+// ═══════════════════════════════════════════════════════════════════════════════
+
+test('CLI --help exits 0 without requiring profile.json', () => {
+  const scriptPath = path.join(__dirname, 'job-radar.js');
+  const out = execFileSync(process.execPath, [scriptPath, '--help'], { encoding: 'utf8' });
+  assert.ok(/Usage:/i.test(out), 'Expected Usage header in --help output');
+  assert.ok(/--chat/.test(out), 'Expected --chat flag in --help output');
+  assert.ok(/--output-md/.test(out), 'Expected --output-md flag in --help output');
+});
+
+test('Delivery mode "chat": validates with empty targetEmail and renders clean Markdown', () => {
+  const cfg = buildSyntheticQaConfig({
+    delivery: { mode: 'chat', targetEmail: '', ccEmail: '', saveLatestHtml: true }
+  });
+  const res = radar.validateProfileConfig(cfg);
+  assert.strictEqual(res.valid, true, `Expected valid chat config, errors: ${res.errors.join('; ')}`);
+
+  const md = radar.buildNewsletterMarkdown(
+    {
+      jr: [{
+        title: 'QA Manual Jr',
+        company: 'DemoCo',
+        location: 'Buenos Aires, Argentina',
+        url: 'https://www.linkedin.com/jobs/view/1234567890/',
+        modality: 'remote',
+        modalityLabel: '🏠 Remoto',
+        originLabel: '🇦🇷 Buenos Aires, AR',
+        englishLabel: '🇦🇷 Español',
+        keyReqs: ['Postman', 'SQL'],
+        strengths: 'Dominio directo de <strong>Postman</strong>.<br>• Validación SQL.',
+        gaps: 'Pide <strong>K6</strong>.',
+        recruiterPost: {
+          authorName: 'Lucia HR',
+          authorHeadline: 'Recruiter',
+          postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7500000000000000000/',
+          emails: ['hr@democo.org']
+        }
+      }],
+      ssr: []
+    },
+    1,
+    'miércoles, 10 de junio de 2026',
+    [{
+      title: 'QA Automation Engineer',
+      authorName: 'Alex Talent',
+      authorHeadline: 'IT Recruiter',
+      excerpt: 'Buscamos QA Automation remoto.',
+      cluster: 'ssr',
+      modality: 'remote',
+      modalityLabel: '🏠 Remoto',
+      originLabel: '🌎 Remoto LATAM',
+      englishLabel: '🇦🇷 Español',
+      postUrl: 'https://www.linkedin.com/feed/update/urn:li:activity:7500000000000000001/',
+      emails: ['jobs@novacomp.org'],
+      atsUrls: ['https://example.com/apply'],
+      strengths: 'Buen match con <strong>Playwright</strong>.',
+      gaps: 'Fit técnico limpio.'
+    }],
+    { queriesSucceeded: 5, queriesTotal: 5, cardsScanned: 40, totalDiscarded: 20, postsStatus: 'ok', postsConfirmed: 1, postsEnriched: 1 },
+    cfg
+  );
+  assert.ok(md.includes('# 🎯 QA Radar Daily'), 'Expected report heading');
+  assert.ok(md.includes('**Postman**'), 'Expected bold Markdown conversion');
+  assert.ok(md.includes('jobs@novacomp.org'), 'Expected recruiter email');
+  assert.ok(md.includes('Telemetría:'), 'Expected telemetry footer');
+  assert.ok(!/<(?:strong|br|div|span)\b/i.test(md), 'Markdown output must not contain raw HTML tags');
+
+  const noJobsMd = radar.buildNoJobsMarkdown('miércoles, 10 de junio de 2026', null, cfg);
+  assert.ok(noJobsMd.includes('Sin novedades hoy'), 'Expected empty state heading');
+});
+
+test('Bug 1 (Posts #OpenToWork): rejects Unicode-bold and ES/EN job-seeker posts, preserves recruiter', () => {
+  const nowMs = Date.UTC(2026, 5, 10, 12, 0, 0);
+  const recentId = makeSnowflakeId(nowMs - 2 * 3600 * 1000);
+
+  const unicodeOpenToWork = radar.classifyLinkedInPost({
+    activityId: null,
+    postedRelative: '19m',
+    authorName: 'Candidate Unicode',
+    authorHeadline: 'Immediate Joiner | QA Automation | Playwright',
+    text: '𝗔 𝗻𝗲𝘄 𝗰𝗵𝗮𝗽𝘁𝗲𝗿! 𝗜\'𝗺 𝗢𝗽𝗲𝗻 𝘁𝗼 𝗪𝗼𝗿𝗸. 𝗛𝗲𝗿𝗲 𝗮𝗿𝗲 𝘁𝗵𝗲 𝗿𝗼𝗹𝗲𝘀 𝗜\'𝗺 𝗼𝗽𝗲𝗻 𝘁𝗼: QA Automation Engineer. Remote. If your organisation is hiring, happy to share my CV.'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(unicodeOpenToWork.status, 'DESCARTADA');
+  assert.strictEqual(unicodeOpenToWork.reason, 'candidate_opentowork');
+
+  const esCandidate1 = radar.classifyLinkedInPost({
+    activityId: recentId,
+    authorName: 'Candidate ES 1',
+    authorHeadline: 'QA Analyst',
+    text: 'Hola red! Estoy en búsqueda laboral activa como QA Manual & Automation. CV actualizado disponible para compartir. Si sabés de alguna vacante escribime.'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(esCandidate1.status, 'DESCARTADA');
+  assert.strictEqual(esCandidate1.reason, 'candidate_opentowork');
+
+  const esCandidate2 = radar.classifyLinkedInPost({
+    activityId: recentId,
+    authorName: 'Candidate ES 2',
+    authorHeadline: 'QA Automation Engineer',
+    text: 'Estoy en búsqueda de nuevas oportunidades laborales! Actualmente estoy buscando oportunidades como QA Automation Engineer.'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(esCandidate2.status, 'DESCARTADA');
+  assert.strictEqual(esCandidate2.reason, 'candidate_opentowork');
+
+  const recruiterHashtag = radar.classifyLinkedInPost({
+    activityId: recentId,
+    authorName: 'Recruiter Valid',
+    authorHeadline: 'Talent Acquisition',
+    text: 'Buscamos QA Automation Semi Senior en Argentina (remoto). Enviar CV a hr@empresa-demo.org #opentowork'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(recruiterHashtag.status, 'CONFIRMADA');
+});
+
+test('Bug 2 (Posts geography & language): rejects Dubai/Arabic, Vietnamese, India hybrid, #Colombia remote & unconfirmed EN; accepts #LATAM', () => {
+  const nowMs = Date.UTC(2026, 5, 10, 12, 0, 0);
+  const recentId = makeSnowflakeId(nowMs - 2 * 3600 * 1000);
+
+  const dubaiArabic = radar.classifyLinkedInPost({
+    activityId: null,
+    postedRelative: '4h',
+    authorName: 'Agency A',
+    text: 'WE ARE HIRING | Senior QA Automation Engineer – Arabic Testing\n• Location: Dubai, UAE\n• Mandatory: Arabic Language Testing Experience\nSend CV to hr@example.org'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(dubaiArabic.status, 'DESCARTADA');
+
+  const vietnamese = radar.classifyLinkedInPost({
+    activityId: recentId,
+    authorName: 'Recruiter VN',
+    text: '[HCM] SENIOR QA ENGINEER\n• Nơi làm việc: HCM\nTuyển 2 Senior QA Engineer đảm bảo chất lượng web, mobile, desktop. Gửi CV tiếng Anh.'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(vietnamese.status, 'DESCARTADA');
+  assert.strictEqual(vietnamese.reason, 'foreign_script_or_language');
+
+  const indiaHybrid = radar.classifyLinkedInPost({
+    activityId: null,
+    postedRelative: '4h',
+    authorName: 'HR IN',
+    text: 'We are Hiring: QA Automation Engineer / SDET\n📍 Location: Cyber City, Gurgaon\nWork Mode: Hybrid (Mon–Thu from Office)\nSend CV to hr@example.org'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(indiaHybrid.status, 'DESCARTADA');
+
+  const colombiaRemote = radar.classifyLinkedInPost({
+    activityId: recentId,
+    authorName: 'Recruiter CO',
+    text: 'VACANTE 100% REMOTO\nEstamos buscando QA Automation Engineer con Playwright y Postman.\n#Hiring #QAAutomation #Colombia'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(colombiaRemote.status, 'DESCARTADA');
+
+  const unconfirmedEn = radar.classifyLinkedInPost({
+    activityId: null,
+    postedRelative: '30m',
+    authorName: 'Unknown Corp',
+    text: 'We are Hiring: QA Engineer (Test Automation)\nWe are looking for a proactive QA Engineer to work with our engineering team on Selenium, Playwright, SQL and API testing. Share your CV at hr@example.org'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(unconfirmedEn.status, 'DESCARTADA');
+
+  const latamPost = radar.classifyLinkedInPost({
+    activityId: null,
+    postedRelative: '8h',
+    authorName: 'LATAM Recruiter',
+    authorHeadline: 'Hiring New Talents',
+    text: 'We are Hiring | LATAM Opportunities | DemoCo\n1. Senior Java Developer\n2. QA Automation Engineer\nPlaywright / Cypress, API Testing, SQL\n📍 Location: Candidate MUST be in #LATAM\nShare CV at hr@example.org'
+  }, { daysBack: 1, nowMs }, qaCfg);
+  assert.strictEqual(latamPost.status, 'CONFIRMADA');
+  assert.strictEqual(latamPost.origin, 'latam');
+  assert.strictEqual(latamPost.modality, 'remote');
+  assert.strictEqual(latamPost.title, 'QA Automation Engineer');
+});
+
+test('Bug 3 & 4 (Posts hash:<textHash> dedup & multi-vacancy title extraction)', () => {
+  const nowMs = Date.UTC(2026, 5, 10, 12, 0, 0);
+  assert.strictEqual(
+    radar.inferPostTitle('We\'re Hiring | LATAM Opportunities | DemoCo\n1. Senior Java Full-Stack Engineer\n2. Java Developer\n3. QA Automation Engineer\nPlaywright / Cypress', qaCfg),
+    'QA Automation Engineer'
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ljf-hash-'));
+  const postsPath = path.join(tmpDir, 'posts.json');
+  try {
+    const postWithoutId = {
+      activityId: null,
+      postedRelative: '2h',
+      authorName: 'Talent Partner',
+      authorHeadline: 'IT Recruiter',
+      text: 'We are Hiring | QA Automation Engineer | Remote – LATAM\nEligible: Argentina, Chile, Uruguay.\nSend CV to hr@novacomp.org'
+    };
+    fs.writeFileSync(postsPath, JSON.stringify({ status: 'ok', posts: [postWithoutId] }), 'utf8');
+
+    const store = { schemaVersion: 2, jobs: {}, posts: {}, rejectedCache: {} };
+    const run1 = radar.processLinkedInPostsFile(postsPath, { seenStore: store, daysBack: 1, nowMs, config: qaCfg });
+    assert.strictEqual(run1.confirmedPosts.length, 1);
+    const p = run1.confirmedPosts[0];
+    assert.ok(p.persistenceKey.startsWith('hash:'), `Expected hash: persistenceKey, got "${p.persistenceKey}"`);
+
+    // Simulate persistence across runs
+    store.posts[p.persistenceKey] = {
+      postId: p.persistenceKey,
+      authorName: p.authorName,
+      title: p.title,
+      cluster: p.cluster,
+      contactEmails: [],
+      atsUrls: [],
+      linkedJobIds: [],
+      textHash: '',
+      sentAt: new Date(nowMs).toISOString()
+    };
+
+    const run2 = radar.processLinkedInPostsFile(postsPath, { seenStore: store, daysBack: 1, nowMs, config: qaCfg });
+    assert.strictEqual(run2.confirmedPosts.length, 0, 'Repeated activityId:null post must be deduplicated via hash:<textHash>');
+    assert.strictEqual(run2.discarded, 1);
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+// ═══════════════════════════════════════════════════════════════════════════════
 // 4. PII & GITIGNORE HYGIENE
 // ═══════════════════════════════════════════════════════════════════════════════
 

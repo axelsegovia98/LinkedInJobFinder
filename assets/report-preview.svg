@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 560" width="760" height="560" role="img" aria-label="Sanitized report preview for Alex Rivera">
+  <defs>
+    <filter id="shadow" x="-5%" y="-5%" width="110%" height="110%">
+      <feDropShadow dx="0" dy="4" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.08"/>
+    </filter>
+  </defs>
+  <rect width="760" height="560" fill="#f1f5f9"/>
+  <g filter="url(#shadow)">
+    <rect x="40" y="24" width="680" height="512" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+    <!-- Header -->
+    <rect x="40" y="24" width="680" height="82" rx="12" fill="#0f172a"/>
+    <rect x="40" y="76" width="680" height="30" fill="#0f172a"/>
+    <text x="380" y="62" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="21" font-weight="700" fill="#ffffff">Daily Fullstack Job Radar</text>
+    <text x="380" y="86" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" fill="#94a3b8">Sample Preview • Alex Rivera (Madrid / Remote EU)</text>
+    <!-- Summary bar -->
+    <rect x="40" y="106" width="680" height="44" fill="#f8fafc"/>
+    <line x1="40" y1="150" x2="720" y2="150" stroke="#e2e8f0"/>
+    <text x="64" y="133" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#475569">New:</text>
+    <rect x="98" y="118" width="112" height="22" rx="11" fill="#2563eb"/>
+    <text x="154" y="133" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" font-weight="700" fill="#ffffff">2 opportunities</text>
+    <text x="696" y="133" text-anchor="end" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569">Mid: 1  |  Sr: 0  |  Staff: 0  |  Posts: 1</text>
+
+    <!-- Section 1: Jobs -->
+    <text x="64" y="182" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#047857">1. Mid-Level</text>
+    <line x1="64" y1="190" x2="696" y2="190" stroke="#059669" stroke-width="2"/>
+
+    <rect x="64" y="202" width="632" height="140" rx="8" fill="#ffffff" stroke="#e2e8f0"/>
+    <text x="82" y="226" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#0f172a">Mid Fullstack TypeScript Developer</text>
+    <text x="82" y="246" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569">IberiaCloud  •  Madrid, Spain</text>
+    <!-- Badges -->
+    <rect x="82" y="256" width="94" height="20" rx="10" fill="#f1f5f9"/>
+    <text x="129" y="270" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#334155">Madrid, Spain</text>
+    <rect x="182" y="256" width="64" height="20" rx="10" fill="#dbeafe"/>
+    <text x="214" y="270" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#1e40af">Hybrid</text>
+    <rect x="252" y="256" width="118" height="20" rx="10" fill="#dcfce7"/>
+    <text x="311" y="270" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#166534">English: Optional</text>
+    <!-- Coaching box -->
+    <rect x="82" y="284" width="596" height="46" rx="6" fill="#f8fafc"/>
+    <rect x="82" y="284" width="4" height="46" rx="2" fill="#2563eb"/>
+    <text x="96" y="303" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#1e293b"><tspan font-weight="700" fill="#047857">Strengths:</tspan> Strong match with TypeScript, React, and Node.js.</text>
+    <text x="96" y="320" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#1e293b"><tspan font-weight="700" fill="#b45309">Gap to watch:</tspan> Mentions Kubernetes. Refresh deployments and Helm basics.</text>
+
+    <!-- Section 2: Recruiter Posts -->
+    <text x="64" y="370" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="700" fill="#0f766e">2. Recruiter Posts — Hidden Market (LinkedIn Feed)</text>
+    <line x1="64" y1="378" x2="696" y2="378" stroke="#0d9488" stroke-width="2"/>
+
+    <rect x="64" y="390" width="632" height="106" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="64" y="390" width="4" height="106" rx="2" fill="#0d9488"/>
+    <text x="82" y="414" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="14.5" font-weight="700" fill="#0f172a">Fullstack Engineer (React / Node.js)</text>
+    <text x="82" y="433" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="#475569">Morgan Recruiter — Tech Talent Partner</text>
+    <rect x="82" y="443" width="102" height="20" rx="10" fill="#dcfce7"/>
+    <text x="133" y="457" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#166534">Confirmed Post</text>
+    <rect x="190" y="443" width="84" height="20" rx="10" fill="#f1f5f9"/>
+    <text x="232" y="457" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#334155">Remote EU</text>
+    <rect x="526" y="460" width="152" height="24" rx="6" fill="#059669"/>
+    <text x="602" y="476" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#ffffff">talent@example.org</text>
+    <text x="82" y="481" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="11" fill="#334155">Delivered in Chat (Markdown) by default • Optional Gmail HTML</text>
+
+    <!-- Footer -->
+    <rect x="40" y="508" width="680" height="28" fill="#f8fafc"/>
+    <line x1="40" y1="508" x2="720" y2="508" stroke="#e2e8f0"/>
+    <text x="380" y="526" text-anchor="middle" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">Synthetic demo data • linkedin-search-job • Zero external dependencies</text>
+  </g>
+</svg>

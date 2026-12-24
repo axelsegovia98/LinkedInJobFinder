@@ -1,10 +1,10 @@
 {
   "name": "linkedin-job-finder",
   "displayName": "LinkedIn Job Finder",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "homepage": "https://github.com/axelsegovia98/LinkedInJobFinder",
   "repository": "https://github.com/axelsegovia98/LinkedInJobFinder",
-  "description": "Radar diario de empleo configurable para cualquier rol, país e idioma: combina LinkedIn Jobs (API pública) y Posts orgánicos de recruiters (fail-open vía navegador). Incluye entrevista interactiva /grill-me para configurar tu perfil y genera reportes diarios en Node.js sin dependencias externas.",
+  "description": "Radar diario de empleo configurable para cualquier rol, país e idioma: combina LinkedIn Jobs (API pública) y Posts orgánicos de recruiters (fail-open vía navegador). Entrega un reporte tipo mail directamente en el chat por defecto (con Gmail/HTML local opcional), incluye entrevista /grill-me y corre en Node.js sin dependencias externas.",
   "suggestedPrompts": [
     "Configura mi perfil de LinkedIn Job Finder con la entrevista interactiva /grill-me",
     "Verifica si mi sesión de LinkedIn sigue activa en el navegador integrado",

@@ -7,8 +7,8 @@
     "englishLevel": "C1"
   },
   "delivery": {
-    "mode": "local",
-    "targetEmail": "you@example.com",
+    "mode": "chat",
+    "targetEmail": "",
     "ccEmail": "",
     "saveLatestHtml": true
   },

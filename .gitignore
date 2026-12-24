@@ -9,6 +9,7 @@ skills/linkedin-search-job/data/
 **/data/
 **/data/*.json
 **/data/*.html
+**/data/*.md
 
 # Logs y temporales
 *.log

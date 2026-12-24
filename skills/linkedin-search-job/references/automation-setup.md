@@ -37,7 +37,7 @@ En este modo, `<SKILL_DIR>` corresponde a:
    *(También acepta el alias `--doctor`.)* Verifica Schema v2, regex, límites de `postQueries`, email no placeholder, Node.js 18+ y disponibilidad de CLI `gmail`.
 
 3. **Conectar Gmail (opcional):**
-   Si quieres recibir el reporte por correo (`delivery.mode: "gmail"`), instala y conecta el plugin oficial `gmail` en el Plugins Manager de Antigravity. Si no lo conectas (o eliges `"local"`), el script guarda el reporte en `data/latest_report.html` y muestra el resumen en consola.
+   Por defecto (`delivery.mode: "chat"`), el radar entrega el **reporte completo tipo mail directamente en el chat** y guarda copias en `data/latest_report.md` y `data/latest_report.html`: **no necesitas configurar Gmail**. Si prefieres recibirlo además por correo (`delivery.mode: "gmail"`), instala y conecta el plugin oficial `gmail` en el Plugins Manager de Antigravity y configura `delivery.targetEmail` real.
 
 4. **Iniciar sesión en LinkedIn (opcional, para el canal de Posts):**
    Ejecuta en un chat:
@@ -64,15 +64,15 @@ Ejecuta la skill linkedin-search-job en modo desatendido (fail-open):
 1. Obtén las URLs de Posts con: node "<SKILL_DIR>/scripts/job-radar.js" --print-post-queries
 2. Usa el subagente browser (flash) en modo solo lectura para recolectar posts recientes en un JSON temporal en os.tmpdir(). Si LinkedIn pide login/2FA/checkpoint/CAPTCHA, detente sin evadirlo y devuelve status "paused_for_login".
 3. Ejecuta: node "<SKILL_DIR>/scripts/job-radar.js" --posts-file "<TMP_JSON_PATH>"
-4. Muestra en el chat el resumen por los clústeres configurados en el perfil, el estado del canal Posts y la confirmación de envío por Gmail (o ruta del HTML local).
+4. Si delivery.mode es "chat" (por defecto), muestra en el chat el reporte completo tipo mail generado entre <!-- RADAR_REPORT_START --> y <!-- RADAR_REPORT_END --> (o desde data/latest_report.md). Si delivery.mode es "gmail", muestra el resumen por clústeres, el estado de Posts y el Message ID.
 ```
-- **Nota:** durante la prueba inicial de la Automation, aprueba los permisos (`access_grants`) que solicite para `node ...job-radar.js` y para el subagente `browser`. Si algún día vence tu sesión de LinkedIn, la Automation igual enviará el reporte de LinkedIn Jobs y te avisará para ejecutar `linkedin-login` cuando estés frente a la PC.
+- **Nota:** durante la prueba inicial de la Automation, aprueba los permisos (`access_grants`) que solicite para `node ...job-radar.js` y para el subagente `browser`. Si algún día vence tu sesión de LinkedIn, la Automation igual entregará el reporte de LinkedIn Jobs y te avisará para ejecutar `linkedin-login` cuando estés frente a la PC.
 
 ### Opción B — Solo LinkedIn Jobs (máxima estabilidad sin navegador)
 Prompt sugerido:
 ```text
 Ejecuta de inmediato: node "<SKILL_DIR>/scripts/job-radar.js".
-Verifica el resultado del escaneo, la confirmación de envío (o ruta HTML local) y muestra el resumen de nuevas vacantes agrupadas por los clústeres configurados en el perfil.
+Si delivery.mode es "chat" (por defecto), muestra el reporte completo tipo mail en Markdown generado por el script. Si delivery.mode es "gmail" o "local", verifica la confirmación de envío (o ruta local) y resume las vacantes agrupadas por clúster.
 ```
 - Solo requiere permiso para ejecutar `node "<SKILL_DIR>/scripts/job-radar.js"`, sin riesgo de sesión vencida ni interacción con el navegador.
 
